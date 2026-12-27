@@ -12,7 +12,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=qt5base
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 PKG_HASH:=b04815058c18058b6ba837206756a2c87d1391f07a0dcb0dd314f970fd041592
 
 include ../common.mk
@@ -32,6 +32,12 @@ include ../qmake.mk
 # makes use of the host build.
 HOST_BUILD_DEPENDS:=qt5base
 
+# eglfs is only built together with its KMS integrations, which require both
+# OpenGL ES and DRM. Without them it needs an EGL implementation with a native
+# display of its own, which Mesa does not provide. Qt only builds minimalegl
+# together with eglfs.
+QT5BASE_EGLFS:=$(and $(CONFIG_BUILD_qt5base-gui_OPENGL_OPENGLES2),$(CONFIG_BUILD_qt5base-gui_DRM))
+
 # hard disable udev support for now
 CONFIG_PACKAGE_qt5base-input-autodiscovery:=
 
@@ -46,6 +52,8 @@ PKG_CONFIG_DEPENDS:= \
 	CONFIG_PACKAGE_qt5base-plugin-platforms-linuxfb \
 	CONFIG_PACKAGE_qt5base-plugin-input-libinput \
 	CONFIG_BUILD_qt5base-core_INOTIFY \
+	CONFIG_BUILD_qt5base-gui_DRM \
+	CONFIG_BUILD_qt5base-gui_OPENGL_OPENGLES2 \
 	CONFIG_PACKAGE_qt5base-plugin-platforms-eglfs \
 #	CONFIG_PACKAGE_qt5base-gl \
 #	CONFIG_PACKAGE_qt5base-plugin-imageformats-png \
@@ -231,13 +239,13 @@ endef
 define Package/qt5base-plugin-platforms-eglfs
   $(call Package/qt5base/Default)
   TITLE+=platform eglfs (plugin)
-  DEPENDS+=+qt5base-core +qt5base-gui +libfreetype +fontconfig +libmesa +libdrm # +qt5base-eglfs-device-integration
+  DEPENDS+=+qt5base-core +qt5base-gui +libfreetype +fontconfig +BUILD_qt5base-gui_OPENGL_OPENGLES2:libmesa +libdrm @BUILD_qt5base-gui_OPENGL_OPENGLES2 @BUILD_qt5base-gui_DRM # +qt5base-eglfs-device-integration
 endef
 
 define Package/qt5base-plugin-platforms-minimalegl
   $(call Package/qt5base/Default)
   TITLE+=platform minimalegl (plugin)
-  DEPENDS+=+qt5base-core +qt5base-gui # +libfreetype +fontconfig
+  DEPENDS+=+qt5base-core +qt5base-gui +BUILD_qt5base-gui_OPENGL_OPENGLES2:libmesa @BUILD_qt5base-gui_OPENGL_OPENGLES2 @BUILD_qt5base-gui_DRM # +libfreetype +fontconfig
 endef
 
 define Package/qt5base-plugin-platforms-minimal
@@ -377,8 +385,8 @@ define Build/Configure
 			--xcb-xlib=no \
 			$(if $(CONFIG_PACKAGE_qt5base-plugin-platforms-linuxfb),--qpa=linuxfb,) \
 			--directfb=no \
-			--eglfs=$(if $(CONFIG_BUILD_qt5base-gui_OPENGL_OPENGLES2),yes,no) \
-			--gbm=$(if $(CONFIG_BUILD_qt5base-gui_DRM),yes,no) \
+			--eglfs=$(if $(QT5BASE_EGLFS),yes,no) \
+			--gbm=$(if $(QT5BASE_EGLFS),yes,no) \
 			--kms=$(if $(CONFIG_BUILD_qt5base-gui_DRM),yes,no) \
 			--linuxfb=$(if $(CONFIG_PACKAGE_qt5base-plugin-platforms-linuxfb),yes,no) \
 			--xcb=no \
@@ -625,35 +633,23 @@ define Package/qt5base-plugin-platforms-vnc/install
 endef
 
 define Package/qt5base-plugin-platforms-eglfs/install
-	# Some architectures might not support or may disable the eglfs plugin
-	# during the configuration phase. We use wildcard checks to ensure
-	# installation only occurs if the files were actually generated,
-	# preventing build failures (cannot stat) during packaging.
-	$(if $(wildcard $(PKG_INSTALL_DIR)/usr/lib/qt5/plugins/platforms/libqeglfs.so*), \
-		$(if $(wildcard $(PKG_INSTALL_DIR)/usr/lib/libQt5EglFsKmsSupport.so*),$(call Build/Install/Libs,$(1),libQt5EglFsKmsSupport),$(warning libQt5EglFsKmsSupport.so not found, skipping)) \
-		$(if $(wildcard $(PKG_INSTALL_DIR)/usr/lib/libQt5EglFSDeviceIntegration.so*),$(call Build/Install/Libs,$(1),libQt5EglFSDeviceIntegration),$(warning libQt5EglFSDeviceIntegration.so not found, skipping)) \
-		$(if $(wildcard $(PKG_INSTALL_DIR)/usr/lib/qt5/plugins/egldeviceintegrations/libqeglfs-kms-egldevice-integration.so),$(call Build/Install/Plugins,$(1),egldeviceintegrations,libqeglfs-kms-egldevice-integration),$(warning libqeglfs-kms-egldevice-integration.so not found, skipping)) \
-		$(if $(wildcard $(PKG_INSTALL_DIR)/usr/lib/qt5/plugins/egldeviceintegrations/libqeglfs-kms-integration.so),$(call Build/Install/Plugins,$(1),egldeviceintegrations,libqeglfs-kms-integration),$(warning libqeglfs-kms-integration.so not found, skipping)) \
-		$(call Build/Install/Plugins,$(1),platforms,libqeglfs)
-	)
+	$(call Build/Install/Libs,$(1),libQt5EglFSDeviceIntegration)
+	$(call Build/Install/Plugins,$(1),platforms,libqeglfs)
+	$(call Build/Install/Libs,$(1),libQt5EglFsKmsSupport)
+	$(call Build/Install/Plugins,$(1),egldeviceintegrations,libqeglfs-kms-egldevice-integration)
+	$(call Build/Install/Plugins,$(1),egldeviceintegrations,libqeglfs-kms-integration)
 endef
 
 define Package/qt5base-plugin-platforms-minimalegl/install
-	$(if $(wildcard $(PKG_INSTALL_DIR)/usr/lib/qt5/plugins/platforms/libqminimalegl.so*), \
-		$(call Build/Install/Plugins,$(1),platforms,libqminimalegl)
-	)
+	$(call Build/Install/Plugins,$(1),platforms,libqminimalegl)
 endef
 
 define Package/qt5base-plugin-platforms-minimal/install
-	$(if $(wildcard $(PKG_INSTALL_DIR)/usr/lib/qt5/plugins/platforms/libqminimal.so*), \
-		$(call Build/Install/Plugins,$(1),platforms,libqminimal)
-	)
+	$(call Build/Install/Plugins,$(1),platforms,libqminimal)
 endef
 
 define Package/qt5base-plugin-platforms-offscreen/install
-	$(if $(wildcard $(PKG_INSTALL_DIR)/usr/lib/qt5/plugins/platforms/libqoffscreen.so*), \
-		$(call Build/Install/Plugins,$(1),platforms,libqoffscreen)
-	)
+	$(call Build/Install/Plugins,$(1),platforms,libqoffscreen)
 endef
 
 #define Package/qt5base-plugin-sqldrivers-sqlite/install
