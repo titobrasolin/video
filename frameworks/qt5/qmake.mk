@@ -41,6 +41,13 @@
 
 include $(TOPDIR)/rules.mk
 
+# Do not use sstrip for Qt5: it removes the ELF section headers, which the Qt5
+# plugin loader needs, see https://bugreports.qt.io/browse/QTBUG-52567
+# RSTRIP in rules.mk expands STRIP when it is used, so it follows this override.
+ifneq ($(CONFIG_USE_SSTRIP),)
+  STRIP:=$(TARGET_CROSS)strip
+endif
+
 QMAKE_SPEC:=linux-openwrt-host-g++
 QMAKE_XSPEC:=linux-openwrt-g++
 

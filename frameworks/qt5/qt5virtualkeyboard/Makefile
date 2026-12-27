@@ -8,7 +8,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=qt5virtualkeyboard
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_HASH:=100e676ca5eda629ae8bcf444d9117d388c5f8ca472c0b7aede2afa24eb1971f
 
 PKG_BUILD_DEPENDS:=qt5tools/host
